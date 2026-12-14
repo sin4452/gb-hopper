@@ -1,6 +1,6 @@
 #include <gb/gb.h>
+#include <rand.h>
 #include <stdint.h>
-#include <stdlib.h>
 
 #define FP_SHIFT 4
 #define SCREEN_W 160
@@ -211,16 +211,16 @@ void write_save(void) {
 }
 
 void spawn_platform(uint8_t idx, int16_t y_pos) {
-    plats[idx].x = rand() % (SCREEN_W - PLAT_W);
+    plats[idx].x = (int16_t)((uint16_t)rand() % (uint16_t)(SCREEN_W - PLAT_W));
     plats[idx].y = y_pos;
     plats[idx].active = 1;
     plats[idx].type = 0;
     plats[idx].vx = 0;
 
-    if (level >= 2 && (rand() & 3) == 0) {
+    if (level >= 2 && ((uint8_t)rand() & 3) == 0) {
         plats[idx].type = 1;
-        plats[idx].vx = (rand() & 1) ? (int8_t)(1 + (level > 6)) : (int8_t)-(1 + (level > 6));
-    } else if (level >= 3 && (rand() & 3) == 1) {
+        plats[idx].vx = ((uint8_t)rand() & 1) ? (int8_t)(1 + (level > 6)) : (int8_t)-(1 + (level > 6));
+    } else if (level >= 3 && ((uint8_t)rand() & 3) == 1) {
         plats[idx].type = 2;
     }
 }
