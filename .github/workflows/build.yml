@@ -1,0 +1,26 @@
+name: Build GB ROM
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download GBDK-2020
+        run: |
+          wget -q https://github.com/gbdk-2020/gbdk-2020/releases/latest/download/gbdk-linux64.tar.gz
+          tar -xzf gbdk-linux64.tar.gz
+
+      - name: Compile ROM
+        run: |
+          ./gbdk/bin/lcc -Wa-l -Wl-m -Wl-j -Wl-yt0x1B -Wl-ya1 -o hopper_gb.gb main.c
+
+      - name: Upload ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: hopper_gb
+          path: hopper_gb.gb
