@@ -21,13 +21,6 @@
 #define SAVE_ADDR  ((SaveBlock *)0xA000)
 #define SAVE_MAGIC 0x4850
 
-// ゲームボーイ音源周波数テーブル用ノート番号（GBDK標準式: freq = 2048 - (131072 / hz)）
-// よく使う音階のレジスタ下位・上位計算用ヘルパ
-typedef struct {
-    uint16_t freq_reg; // 0x8000 | (val & 0x7FF) でNR23/NR24に書く値（0は休符）
-    uint8_t  dur;      // フレーム数（60fps基準）
-} BgmNote;
-
 typedef struct {
     uint16_t magic;
     uint16_t record;
@@ -42,6 +35,11 @@ typedef struct {
     uint8_t type; // 0: 通常, 1: 移動, 2: 1回で消える足場
     uint8_t active;
 } Platform;
+
+typedef struct {
+    uint16_t freq_reg;
+    uint8_t  dur;
+} BgmNote;
 
 // 0: 空白, 1: プレイヤー, 2..4: 通常足場, 5..7: 移動足場, 8..10: 壊れる足場
 const uint8_t spr_tiles[] = {
@@ -124,42 +122,53 @@ const uint8_t bkg_font[] = {
     0x00,0x00, 0x30,0x30, 0x18,0x18, 0x0C,0x0C, 0x18,0x18, 0x30,0x30, 0x00,0x00, 0x00,0x00,
 };
 
-// ヴィヴァルディ『四季』より「冬」第1楽章（Fマイナー系・8ビット矩形波ループ）
-// 周波数レジスタ値（2048 - 131072/Hz）:
-// F4(349Hz)=1672, G4(392Hz)=1714, Ab4(415Hz)=1732, Bb4(466Hz)=1767,
-// C5(523Hz)=1797, Db5(554Hz)=1812, Eb5(622Hz)=1837, F5(698Hz)=1860, G5(784Hz)=1879
-#define N_F4  1672
-#define N_G4  1714
-#define N_Ab4 1732
-#define N_Bb4 1767
-#define N_C5  1797
-#define N_Db5 1812
-#define N_Eb5 1837
-#define N_F5  1860
-#define N_G5  1879
+// ゲームボーイ音源周波数レジスタ値（2048 - 131072 / Hz）
+#define N_C4   1546 // 261.63Hz
+#define N_D4   1602 // 293.66Hz
+#define N_Eb4  1627 // 311.13Hz
+#define N_F4   1673 // 349.23Hz
+#define N_G4   1714 // 392.00Hz
+#define N_Ab4  1732 // 415.30Hz
+#define N_Bb4  1767 // 466.16Hz
+#define N_B4   1783 // 493.88Hz
+#define N_C5   1798 // 523.25Hz
+#define N_D5   1825 // 587.33Hz
+#define N_Eb5  1837 // 622.25Hz
+#define N_F5   1860 // 698.46Hz
+#define N_G5   1881 // 783.99Hz
+#define N_Ab5  1890 // 830.61Hz
 #define N_REST 0
 
-static const BgmNote winter_bgm[] = {
-    // 疾走感ある第1主題フレーズ
-    {N_F4,  7}, {N_Ab4, 7}, {N_C5,  7}, {N_Ab4, 7},
-    {N_F5,  7}, {N_Eb5, 7}, {N_Db5, 7}, {N_C5,  7},
-    {N_Bb4, 7}, {N_G4,  7}, {N_Eb5, 7}, {N_Db5, 7},
-    {N_C5,  7}, {N_Bb4, 7}, {N_Ab4, 7}, {N_G4,  7},
+// チップチューン版「冬」第1楽章（速い16分音符刻み＋跳躍フレーズ風アレンジ）
+static const BgmNote winter_chiptune_bgm[] = {
+    // 1. 速い刻み＆駆け上がりイントロ
+    {N_C5,  4}, {N_C5,  4}, {N_D5,  4}, {N_Eb5, 4},
+    {N_C5,  4}, {N_D5,  4}, {N_Eb5, 4}, {N_F5,  4},
+    {N_G5,  4}, {N_F5,  4}, {N_Eb5, 4}, {N_D5,  4},
+    {N_Eb5, 4}, {N_D5,  4}, {N_C5,  4}, {N_B4,  4},
 
-    // 2フレーズ目（駆け上がり＆折り返し）
-    {N_Ab4, 7}, {N_C5,  7}, {N_Eb5, 7}, {N_C5,  7},
-    {N_F5,  14},{N_Eb5, 7}, {N_C5,  7},
-    {N_Db5, 7}, {N_C5,  7}, {N_Bb4, 7}, {N_G4,  7},
-    {N_C5,  14},{N_REST,14},
+    // 2. Cマイナー疾走モチーフ（急降下＆反復）
+    {N_C5,  4}, {N_G4,  4}, {N_Eb4, 4}, {N_C4,  4},
+    {N_C5,  4}, {N_G4,  4}, {N_Eb4, 4}, {N_C4,  4},
+    {N_B4,  4}, {N_G4,  4}, {N_D4,  4}, {N_B4,  4},
+    {N_C5,  4}, {N_G4,  4}, {N_Eb4, 4}, {N_C4,  4},
 
-    // 緊張感のある刻み〜解決
-    {N_F4,  7}, {N_F4,  7}, {N_Ab4, 7}, {N_Ab4, 7},
-    {N_C5,  7}, {N_C5,  7}, {N_Eb5, 14},
-    {N_Db5, 7}, {N_C5,  7}, {N_Bb4, 7}, {N_G4,  7},
-    {N_F4,  14},{N_REST,14},
+    // 3. 上昇〜高音へ突き抜けるフレーズ
+    {N_Eb5, 4}, {N_C5,  4}, {N_G4,  4}, {N_Eb4, 4},
+    {N_F5,  4}, {N_D5,  4}, {N_Bb4, 4}, {N_F4,  4},
+    {N_G5,  4}, {N_Eb5, 4}, {N_C5,  4}, {N_G4,  4},
+    {N_Ab5, 4}, {N_G5,  4}, {N_F5,  4}, {N_D5,  4},
+
+    // 4. 刻み〜クライマックス〜ループ繋ぎ
+    {N_Eb5, 4}, {N_Eb5, 4}, {N_D5,  4}, {N_D5,  4},
+    {N_C5,  4}, {N_C5,  4}, {N_B4,  4}, {N_G4,  4},
+    {N_C5,  8}, {N_G4,  4}, {N_C5,  4},
+    {N_D5,  8}, {N_B4,  4}, {N_D5,  4},
+    {N_Eb5, 4}, {N_D5,  4}, {N_C5,  4}, {N_B4,  4},
+    {N_C5,  12},{N_REST,4},
 };
 
-#define WINTER_BGM_LEN (sizeof(winter_bgm) / sizeof(winter_bgm[0]))
+#define WINTER_BGM_LEN (sizeof(winter_chiptune_bgm) / sizeof(winter_chiptune_bgm[0]))
 
 SaveBlock save_data;
 Platform plats[MAX_PLATS];
@@ -220,9 +229,8 @@ void init_sound(void) {
     NR52_REG = 0x80;
     NR50_REG = 0x77;
     NR51_REG = 0xFF;
-    // CH2（BGM用）初期音量・デューティ比（25%矩形波）
-    NR21_REG = 0x40;
-    NR22_REG = 0x60;
+    NR21_REG = 0x80;
+    NR22_REG = 0x51;
 }
 
 void silence_bgm(void) {
@@ -244,12 +252,13 @@ void update_bgm(void) {
         bgm_timer--;
         return;
     }
-    const BgmNote *n = &winter_bgm[bgm_idx];
+    const BgmNote *n = &winter_chiptune_bgm[bgm_idx];
     if (n->freq_reg == N_REST) {
         NR22_REG = 0x00;
     } else {
-        NR21_REG = 0x40;
-        NR22_REG = 0x50;
+        // 50%矩形波＋速い減衰でチップチューンらしい輪郭を出す
+        NR21_REG = 0x80;
+        NR22_REG = 0x51;
         NR23_REG = (uint8_t)(n->freq_reg & 0xFF);
         NR24_REG = (uint8_t)(0x80 | ((n->freq_reg >> 8) & 0x07));
     }
@@ -310,7 +319,6 @@ void write_save(void) {
     DISABLE_RAM;
 }
 
-// 現在の全足場の中で最も上にある足場の y 座標を返す
 int16_t get_highest_plat_y(void) {
     int16_t min_y = SCREEN_H;
     for (uint8_t i = 0; i < MAX_PLATS; i++) {
@@ -321,7 +329,6 @@ int16_t get_highest_plat_y(void) {
     return min_y;
 }
 
-// 連続で壊れる足場（type 2）が続くのを防ぐ判定
 uint8_t has_recent_breakable(void) {
     for (uint8_t i = 0; i < MAX_PLATS; i++) {
         if (plats[i].active && plats[i].type == 2 && plats[i].y < 40) {
@@ -332,7 +339,7 @@ uint8_t has_recent_breakable(void) {
 }
 
 void spawn_platform(uint8_t idx, int16_t y_pos) {
-    (void)y_pos; // 安全な縦間隔を保つため基準座標から計算する
+    (void)y_pos;
 
     int16_t top_y = get_highest_plat_y();
     uint8_t gap_span = (uint8_t)(MAX_PLAT_GAP - MIN_PLAT_GAP + 1);
@@ -348,14 +355,11 @@ void spawn_platform(uint8_t idx, int16_t y_pos) {
     plats[idx].type = 0;
     plats[idx].vx = 0;
 
-    uint8_t r = (uint8_t)rand() & 15; // 0..15
+    uint8_t r = (uint8_t)rand() & 15;
 
-    // 消える足場: スコア1600以上・直近になければ約12.5%で出現
     if (score >= 1600 && !has_recent_breakable() && r < 2) {
         plats[idx].type = 2;
-    }
-    // 動く足場: スコア800以上で約18.75%で出現（横速度は1固定で無理なく狙える速さに）
-    else if (score >= 800 && r < 5) {
+    } else if (score >= 800 && r < 5) {
         plats[idx].type = 1;
         plats[idx].vx = (((uint8_t)rand() & 1) ? 1 : -1);
     }
@@ -417,7 +421,7 @@ void update_sprites(void) {
 }
 
 uint8_t title_menu(void) {
-    uint8_t sel = 0; // 0: START GAME, 1: RECORD, 2: CREDIT
+    uint8_t sel = 0;
     uint8_t prev_keys = joypad();
     uint16_t seed = 0;
     silence_bgm();
