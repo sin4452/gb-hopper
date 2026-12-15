@@ -160,6 +160,12 @@ void hide_all_sprites(void) {
     for (uint8_t i = 0; i < 40; i++) move_sprite(i, 0, 0);
 }
 
+void init_palette(void) {
+    // 0: 黒(3), 1: 濃灰(2), 2: 淡灰(1), 3: 白(0) -> 背景色0を黒にして文字を白に
+    BGP_REG  = 0x1B; // 00_01_10_11 -> 色0=黒(3), 色1=濃灰(2), 色2=淡灰(1), 色3=白(0)
+    OBP0_REG = 0x1B; // スプライトも色0を黒、色1以上を明るく表示
+}
+
 void init_sound(void) {
     NR52_REG = 0x80;
     NR50_REG = 0x77;
@@ -222,11 +228,17 @@ void spawn_platform(uint8_t idx, int16_t y_pos) {
     plats[idx].type = 0;
     plats[idx].vx = 0;
 
-    if (level >= 2 && ((uint8_t)rand() & 3) == 0) {
-        plats[idx].type = 1;
-        plats[idx].vx = ((uint8_t)rand() & 1) ? (int8_t)(1 + (level > 6)) : (int8_t)-(1 + (level > 6));
-    } else if (level >= 3 && ((uint8_t)rand() & 3) == 1) {
+    uint8_t r = (uint8_t)rand() & 15; // 0..15
+
+    // 消える足場: スコア1600以上で、約12.5%(2/16)の確率で出現
+    if (score >= 1600 && r < 2) {
         plats[idx].type = 2;
+    }
+    // 動く足場: スコア800以上で、約18.75%(3/16)の確率で出現
+    else if (score >= 800 && r < 5) {
+        plats[idx].type = 1;
+        int8_t spd = (score >= 3000) ? 2 : 1;
+        plats[idx].vx = (((uint8_t)rand() & 1) ? spd : (int8_t)(-spd));
     }
 }
 
@@ -398,6 +410,7 @@ void gameover_screen(uint8_t is_new_record) {
 
 void main(void) {
     init_sound();
+    init_palette();
     load_save();
 
     set_bkg_data(0, 41, bkg_font);
@@ -480,7 +493,7 @@ void main(void) {
                     save_data.record = score;
                     new_rec = 1;
                 }
-                uint8_t next_lvl = (uint8_t)(1 + (score / 400));
+                uint8_t next_lvl = (uint8_t)(1 + (score / 800));
                 if (next_lvl != level) {
                     level = next_lvl;
                     print_u16(15, 0, level);
