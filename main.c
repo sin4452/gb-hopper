@@ -17,6 +17,9 @@
 #define MIN_PLAT_GAP 16
 #define MAX_PLAT_GAP 27
 
+#define MIN_PLAT_DX  12
+#define MAX_PLAT_DX  64
+
 #define SAVE_ADDR  ((SaveBlock *)0xA000)
 #define SAVE_MAGIC 0x4850
 
@@ -34,11 +37,6 @@ typedef struct {
     uint8_t type;
     uint8_t active;
 } Platform;
-
-typedef struct {
-    uint16_t freq_reg;
-    uint8_t  dur;
-} BgmNote;
 
 const uint8_t spr_tiles[] = {
     0x00,0x00, 0x00,0x00, 0x00,0x00, 0x00,0x00,
@@ -110,47 +108,14 @@ const uint8_t bkg_font[] = {
     0x00,0x00, 0x30,0x30, 0x18,0x18, 0x0C,0x0C, 0x18,0x18, 0x30,0x30, 0x00,0x00, 0x00,0x00,
 };
 
-#define N_C4   1546
-#define N_G4   1714
-#define N_Ab4  1732
-#define N_Bb4  1767
-#define N_B4   1783
-#define N_C5   1798
-#define N_D5   1825
-#define N_Eb5  1837
-#define N_F5   1860
-#define N_G5   1881
-#define N_Ab5  1890
-#define N_C6   1920
-#define N_REST 0
-
-static const BgmNote winter_bgm_v2[] = {
-    {N_C5,  4}, {N_C5,  4}, {N_C5,  4}, {N_C5,  4},
-    {N_Eb5, 4}, {N_G5,  4}, {N_C6,  8},
-    {N_G5,  4}, {N_Eb5, 4}, {N_C5,  4}, {N_G4,  4},
-
-    {N_F5,  4}, {N_D5,  4}, {N_Bb4, 4}, {N_G4,  4},
-    {N_Eb5, 4}, {N_C5,  4}, {N_Ab4, 4}, {N_G4,  4},
-    {N_C5,  4}, {N_Eb5, 4}, {N_G5,  4}, {N_Ab5, 4},
-    {N_G5,  6}, {N_F5,  4}, {N_D5,  6},
-
-    {N_Eb5, 4}, {N_Eb5, 4}, {N_D5,  4}, {N_D5,  4},
-    {N_C5,  4}, {N_C5,  4}, {N_B4,  4}, {N_G4,  4},
-    {N_C5,  8}, {N_G5,  8},
-    {N_Eb5, 6}, {N_C5,  6}, {N_G4,  8}, {N_REST,4},
-};
-
-#define WINTER_BGM_LEN 43
-
 SaveBlock save_data;
 Platform plats[MAX_PLATS];
 int16_t px, py, vy;
 uint16_t score, level;
 uint8_t sound_enabled = 1;
 uint8_t frame_tick = 0;
+int16_t last_plat_x = SCREEN_W / 2 - PLAT_W / 2;
 
-uint8_t bgm_idx = 0;
-uint8_t bgm_timer = 0;
 uint8_t char_to_tile(char c) {
     if (c >= '0' && c <= '9') return (uint8_t)(c - '0' + 1);
     if (c >= 'A' && c <= 'Z') return (uint8_t)(c - 'A' + 11);
@@ -200,43 +165,6 @@ void init_sound(void) {
     NR52_REG = 0x80;
     NR50_REG = 0x77;
     NR51_REG = 0xFF;
-    NR21_REG = 0x80;
-    NR22_REG = 0x40;
-}
-
-void silence_bgm(void) {
-    NR22_REG = 0x00;
-    NR24_REG = 0x00;
-}
-
-void reset_bgm(void) {
-    bgm_idx = 0;
-    bgm_timer = 0;
-}
-
-void update_bgm(void) {
-    if (!sound_enabled) {
-        silence_bgm();
-        return;
-    }
-    if (bgm_timer > 0) {
-        bgm_timer--;
-        return;
-    }
-    const BgmNote *n = &winter_bgm_v2[bgm_idx];
-    if (n->freq_reg == N_REST) {
-        NR22_REG = 0x00;
-    } else {
-        NR21_REG = 0x80;
-        NR22_REG = 0x40;
-        NR23_REG = (uint8_t)(n->freq_reg & 0xFF);
-        NR24_REG = (uint8_t)(0x80 | ((n->freq_reg >> 8) & 0x07));
-    }
-    bgm_timer = n->dur;
-    bgm_idx++;
-    if (bgm_idx >= WINTER_BGM_LEN) {
-        bgm_idx = 0;
-    }
 }
 
 void sfx_jump(void) {
@@ -258,7 +186,6 @@ void sfx_break(void) {
 
 void sfx_gameover(void) {
     if (!sound_enabled) return;
-    silence_bgm();
     NR10_REG = 0x79;
     NR11_REG = 0x80;
     NR12_REG = 0xF7;
@@ -319,7 +246,21 @@ void spawn_platform(uint8_t idx, int16_t y_pos) {
         next_y = SCREEN_H - 16;
     }
 
-    plats[idx].x = (int16_t)((uint16_t)rand() % (uint16_t)(SCREEN_W - PLAT_W));
+    uint8_t dx_span = (uint8_t)(MAX_PLAT_DX - MIN_PLAT_DX + 1);
+    int16_t dx = (int16_t)(MIN_PLAT_DX + ((uint16_t)rand() % dx_span));
+    int16_t dir = (((uint8_t)rand() & 1) ? 1 : -1);
+    int16_t next_x = last_plat_x + (dir * dx);
+
+    int16_t max_x = SCREEN_W - PLAT_W;
+    if (next_x < 0) {
+        next_x = 0;
+    } else if (next_x > max_x) {
+        next_x = max_x;
+    }
+
+    plats[idx].x = next_x;
+    last_plat_x = next_x;
+
     plats[idx].y = next_y;
     plats[idx].active = 1;
     plats[idx].type = 0;
@@ -339,7 +280,6 @@ void init_run(void) {
     clear_screen();
     score = 0;
     level = 1;
-    reset_bgm();
 
     save_data.play_count++;
     write_save();
@@ -353,6 +293,7 @@ void init_run(void) {
     plats[0].vx = 0;
     plats[0].type = 0;
     plats[0].active = 1;
+    last_plat_x = plats[0].x;
 
     for (uint8_t i = 1; i < MAX_PLATS; i++) {
         plats[i].active = 0;
@@ -394,7 +335,6 @@ uint8_t title_menu(void) {
     uint8_t sel = 0;
     uint8_t prev_keys = joypad();
     uint16_t seed = 0;
-    silence_bgm();
 
     while (1) {
         seed++;
@@ -467,7 +407,6 @@ uint8_t title_menu(void) {
 
 void pause_loop(void) {
     uint8_t prev = joypad();
-    silence_bgm();
     print_text(7, 8, "PAUSE");
     while (1) {
         uint8_t k = joypad();
@@ -540,8 +479,6 @@ void main(void) {
                 pause_loop();
                 prev_keys = joypad();
             }
-
-            update_bgm();
 
             frame_tick++;
             if (frame_tick >= 60) {
